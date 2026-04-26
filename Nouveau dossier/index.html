@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Configurateur PV Expert - V1 Cloud</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --primary: #0f172a;
+            --accent: #f59e0b;
+        }
+        body {
+            background-color: #f8fafc;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        .card {
+            background: white;
+            border-radius: 1rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+        .input-field {
+            width: 100%;
+            padding: 0.4rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 0.375rem;
+            font-size: 0.85rem;
+        }
+        .tab-btn {
+            padding: 0.75rem 1rem;
+            font-weight: 600;
+            color: #64748b;
+            border-bottom: 2px solid transparent;
+            transition: all 0.2s;
+        }
+        .tab-active {
+            border-bottom: 3px solid var(--accent);
+            color: var(--accent);
+            background: #fffbeb;
+        }
+        .roof-canvas {
+            background: #e2e8f0;
+            border-radius: 8px;
+            position: relative;
+            overflow: auto;
+            min-height: 600px;
+            display: flex;
+            align-items: flex-start;
+            justify-content: center;
+            padding: 60px;
+        }
+        .pv-panel {
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 2px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            font-family: monospace;
+            box-shadow: inset 0 0 4px rgba(0,0,0,0.2);
+        }
+        .gemini-gradient {
+            background: linear-gradient(135deg, #4f46e5 0%, #06b6d4 100%);
+        }
+        @media print {
+            .no-print { display: none; }
+            .card { box-shadow: none; border: 1px solid #ddd; }
+        }
+        .mppt-group-header {
+            background-color: #f1f5f9;
+            font-weight: bold;
+            font-size: 0.7rem;
+            color: #475569;
+        }
+        .status-badge {
+            font-size: 10px;
+            padding: 2px 8px;
+            border-radius: 99px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body class="p-2 md:p-6 text-slate-800">
+    <div class="max-w-7xl mx-auto">
+        <!-- Header & Cloud Status -->
+        <div class="flex justify-between items-center mb-4 no-print">
+            <h1 class="font-black text-xl text-slate-900 tracking-tight">SOLAR CONFIG <span class="text-indigo-600">V1</span></h1>
+            <div id="cloud-status" class="flex items-center gap-2">
+                <span class="text-[10px] text-slate-400 uppercase font-bold">Cloud Sync</span>
+                <span id="sync-indicator" class="status-badge bg-slate-200 text-slate-500">Initialisation...</span>
+            </div>
+        </div>
+
+        <!-- Navigation -->
+        <div class="flex flex-wrap border-b border-slate-200 mb-6 bg-white rounded-t-lg overflow-hidden no-print">
+            <button onclick="switchTab('calc')" id="tab-calc" class="tab-btn tab-active">1. Électrique</button>
+            <button onclick="switchTab('layout')" id="tab-layout" class="tab-btn">2. Calepinage</button>
+            <button onclick="switchTab('summary')" id="tab-summary" class="tab-btn">3. Rapport</button>
+        </div>
+
+        <!-- ONGLET 1: CALCULATEUR -->
+        <div id="content-calc">
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+                <div class="card p-4 bg-amber-50 border border-amber-200">
+                    <p class="text-[10px] font-bold text-amber-600 uppercase mb-1">Puissance Installation</p>
+                    <p id="total_power_display" class="text-2xl font-black text-slate-900">-- kWc</p>
+                </div>
+                <div class="card p-4 bg-blue-50 border border-blue-200">
+                    <p class="text-[10px] font-bold text-blue-600 uppercase mb-1">Nombre de Modules</p>
+                    <p id="total_panels_display" class="text-2xl font-black text-slate-900">-- modules</p>
+                </div>
+                <div class="card p-4 bg-emerald-50 border border-emerald-200">
+                    <p class="text-[10px] font-bold text-emerald-600 uppercase mb-1">Besoin Onduleurs</p>
+                    <p id="total_inverters_display" class="text-2xl font-black text-slate-900">-- unité(s)</p>
+                </div>
+                <div class="card p-4 bg-slate-50 border border-slate-200">
+                    <p class="text-[10px] font-bold text-slate-500 uppercase mb-1">Vérification Courants</p>
+                    <p id="current_check_display" class="text-sm font-medium text-slate-700 italic">--</p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="card p-6 border-l-4 border-amber-500">
+                    <h2 class="text-lg font-bold mb-4 flex items-center gap-2">?? Module Photovoltaïque</h2>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase">Puissance [Wc]</label>
+                            <input type="number" id="p_mpp" class="input-field save-on-change" value="410">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase">Voc [V]</label>
+                            <input type="number" id="v_oc" class="input-field save-on-change" value="37.4">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase">Vmpp [V]</label>
+                            <input type="number" id="v_mpp" class="input-field save-on-change" value="31.4">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase">Impp [A]</label>
+                            <input type="number" id="i_mpp" class="input-field save-on-change" step="0.1" value="13.1">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase">Isc [A]</label>
+                            <input type="number" id="i_sc" class="input-field save-on-change" step="0.1" value="13.8">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase">TK Voc [%/°C]</label>
+                            <input type="number" id="tk_voc" class="input-field save-on-change" step="0.01" value="-0.26">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card p-6 border-l-4 border-blue-500">
+                    <h2 class="text-lg font-bold mb-4 flex items-center gap-2">? Paramètres Onduleur</h2>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase">Nombre de MPPT</label>
+                            <input type="number" id="inv_mppt_count" class="input-field save-on-change" value="10" min="1">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase">Entrées par MPPT</label>
+                            <input type="number" id="inv_inputs_per_mppt" class="input-field save-on-change" value="2" min="1">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase">Imax / MPPT [A]</label>
+                            <input type="number" id="inv_i_max" class="input-field save-on-change" value="30">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase">Isc Max / MPPT [A]</label>
+                            <input type="number" id="inv_isc_max" class="input-field save-on-change" value="45">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase">Vdc Max [V]</label>
+                            <input type="number" id="inv_v_max" class="input-field save-on-change" value="1100">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase">Temp. Min [°C]</label>
+                            <input type="number" id="temp_min" class="input-field save-on-change" value="-10">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-6 flex flex-col md:flex-row gap-4">
+                <div class="flex-1 card p-6 bg-slate-900 text-white">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 text-center">
+                        <div>
+                            <p class="text-slate-400 text-[10px] uppercase font-bold tracking-widest">Design Courant MPPT</p>
+                            <p id="res_current_mpp" class="text-3xl font-bold">--</p>
+                            <p id="label_current_mpp" class="text-[10px] text-slate-500">Impp</p>
+                        </div>
+                        <div>
+                            <p class="text-amber-500 text-[10px] uppercase font-bold tracking-widest">Max Pnx / String</p>
+                            <p id="res_max_panels" class="text-4xl font-bold text-amber-500">--</p>
+                        </div>
+                        <div>
+                            <p class="text-slate-400 text-[10px] uppercase font-bold tracking-widest">Courant Court-Circuit</p>
+                            <p id="res_current_isc" class="text-3xl font-bold">--</p>
+                            <p id="label_current_isc" class="text-[10px] text-slate-500">Isc</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="md:w-1/3 card p-6 gemini-gradient text-white flex flex-col justify-center items-center text-center">
+                    <h3 class="font-bold text-lg mb-2 flex items-center gap-2">
+                        <span>?</span> Expert IA
+                    </h3>
+                    <button onclick="analyzeWithAI()" id="ai-btn" class="bg-white text-indigo-600 px-4 py-2 rounded-lg font-bold text-sm shadow-lg hover:scale-105 transition-transform">
+                        Analyser ?
+                    </button>
+                </div>
+            </div>
+            
+            <div id="ai-response-container" class="hidden mt-4 card p-6 border-2 border-indigo-200 bg-indigo-50">
+                <div id="ai-response-text" class="text-sm text-indigo-800 whitespace-pre-wrap leading-relaxed"></div>
+            </div>
+        </div>
+
+        <!-- ONGLET 2: CALEPINAGE -->
+        <div id="content-layout" class="hidden">
+            <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+                <div class="card p-4 space-y-4 h-fit no-print">
+                    <h3 class="font-bold border-b pb-2 text-sm uppercase text-slate-500 tracking-tight">?? Géométrie</h3>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="text-[9px] uppercase font-bold text-slate-400">Colonnes</label>
+                            <input type="number" id="grid_cols" class="input-field save-on-change" value="33">
+                        </div>
+                        <div>
+                            <label class="text-[9px] uppercase font-bold text-slate-400">Lignes</label>
+                            <input type="number" id="grid_rows" class="input-field save-on-change" value="10">
+                        </div>
+                        <div>
+                            <label class="text-[9px] uppercase font-bold text-slate-400">Pnx W (mm)</label>
+                            <input type="number" id="mod_w" class="input-field save-on-change" value="1134">
+                        </div>
+                        <div>
+                            <label class="text-[9px] uppercase font-bold text-slate-400">Pnx H (mm)</label>
+                            <input type="number" id="mod_h" class="input-field save-on-change" value="1722">
+                        </div>
+                        <div>
+                            <label class="text-[9px] uppercase font-bold text-slate-400">Ecart H</label>
+                            <input type="number" id="gap_h" class="input-field save-on-change" value="20">
+                        </div>
+                        <div>
+                            <label class="text-[9px] uppercase font-bold text-slate-400">Ecart V</label>
+                            <input type="number" id="gap_v" class="input-field save-on-change" value="20">
+                        </div>
+                    </div>
+                    <button onclick="optimizeLayoutWithAI()" class="w-full gemini-gradient text-white py-2 rounded text-sm font-bold hover:opacity-90 transition">Auto-Placement ?</button>
+                    <div id="dim-results" class="text-[11px] p-3 bg-slate-50 rounded border border-slate-200 hidden"></div>
+                </div>
+
+                <div class="lg:col-span-3 card p-6">
+                    <div class="roof-canvas" id="roof-container">
+                        <div id="panel-grid-container" style="display: grid; width: fit-content; height: fit-content;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ONGLET 3: RAPPORT -->
+        <div id="content-summary" class="hidden">
+            <div class="card overflow-hidden">
+                <div class="p-0 overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="text-[10px] font-bold uppercase text-slate-400 border-b bg-white">
+                                <th class="py-4 px-4">String</th>
+                                <th class="py-4 px-4">Pnx</th>
+                                <th class="py-4 px-4">Uoc</th>
+                                <th class="py-4 px-4">Impp</th>
+                                <th class="py-4 px-4">Isc</th>
+                                <th class="py-4 px-4 text-right">Statut</th>
+                            </tr>
+                        </thead>
+                        <tbody id="summary-table-body"></tbody>
+                    </table>
+                </div>
+                <div class="p-6 bg-slate-50 border-t flex justify-between font-bold text-sm">
+                    <div id="total-summary-text"></div>
+                    <button onclick="window.print()" class="text-indigo-600 no-print">??? Imprimer Rapport</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDK -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global Settings & UI State
+        const apiKey = ""; 
+        const colors = ['#0f172a', '#1e40af', '#166534', '#991b1b', '#6b21a8', '#155e75', '#86198f', '#374151', '#c2410c', '#1e3a8a'];
+        let config = {};
+        let currentUser = null;
+        let isSyncing = false;
+
+        // Firebase Config
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+        // Auth Logic
+        const initAuth = async () => {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (error) {
+                console.error("Auth error", error);
+            }
+        };
+
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                currentUser = user;
+                loadUserData();
+                updateSyncIndicator('active', 'Connecté');
+            }
+        });
+
+        initAuth();
+
+        // Data Management
+        async function saveUserData() {
+            if (!currentUser || isSyncing) return;
+            updateSyncIndicator('pending', 'Enregistrement...');
+            
+            const dataToSave = {};
+            document.querySelectorAll('.save-on-change').forEach(input => {
+                dataToSave[input.id] = input.value;
+            });
+
+            try {
+                const userDoc = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'settings', 'current');
+                await setDoc(userDoc, { ...dataToSave, lastUpdate: new Date() }, { merge: true });
+                updateSyncIndicator('success', 'Enregistré');
+            } catch (err) {
+                console.error("Save error", err);
+                updateSyncIndicator('error', 'Erreur Sync');
+            }
+        }
+
+        async function loadUserData() {
+            if (!currentUser) return;
+            try {
+                const userDoc = await getDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'settings', 'current'));
+                if (userDoc.exists()) {
+                    const data = userDoc.data();
+                    Object.keys(data).forEach(key => {
+                        const input = document.getElementById(key);
+                        if (input) input.value = data[key];
+                    });
+                    calculate();
+                    drawLayout();
+                }
+            } catch (err) {
+                console.error("Load error", err);
+            }
+        }
+
+        function updateSyncIndicator(state, text) {
+            const el = document.getElementById('sync-indicator');
+            el.innerText = text;
+            el.className = 'status-badge ' + (
+                state === 'pending' ? 'bg-amber-100 text-amber-600' :
+                state === 'success' ? 'bg-emerald-100 text-emerald-600' :
+                state === 'error' ? 'bg-red-100 text-red-600' : 'bg-slate-100 text-slate-500'
+            );
+        }
+
+        // Logic Functions
+        window.calculate = function() {
+            const getVal = id => parseFloat(document.getElementById(id).value) || 0;
+            const p_mpp = getVal('p_mpp');
+            const voc = getVal('v_oc');
+            const tk = getVal('tk_voc');
+            const tmin = getVal('temp_min');
+            const vdcMax = getVal('inv_v_max');
+            const i_mpp = getVal('i_mpp');
+            const i_sc = getVal('i_sc');
+            const inv_i_max = getVal('inv_i_max');
+            const inv_isc_max = getVal('inv_isc_max');
+            const mpptCount = parseInt(getVal('inv_mppt_count'));
+            const inputsPerMppt = parseInt(getVal('inv_inputs_per_mppt'));
+            const cols = parseInt(document.getElementById('grid_cols').value) || 1;
+            const rows = parseInt(document.getElementById('grid_rows').value) || 1;
+            const totalPanels = cols * rows;
+
+            const voc_cold = voc * (1 + (tk/100) * (tmin - 25));
+            const n_max = Math.floor(vdcMax / voc_cold);
+
+            config = { nMax: n_max, vocCold: voc_cold, p_mpp, iMpp: i_mpp, iSc: i_sc, invIMax: inv_i_max, invIscMax: inv_isc_max, invVMax: vdcMax, mpptCount, inputsPerMppt, totalPanels };
+
+            const mpptImpp = i_mpp * inputsPerMppt;
+            const mpptIsc = i_sc * inputsPerMppt;
+            
+            document.getElementById('res_max_panels').innerText = n_max;
+            document.getElementById('res_current_mpp').innerText = mpptImpp.toFixed(1) + ' A';
+            document.getElementById('res_current_isc').innerText = mpptIsc.toFixed(1) + ' A';
+            document.getElementById('total_power_display').innerText = ((totalPanels * p_mpp) / 1000).toFixed(2) + ' kWc';
+            document.getElementById('total_panels_display').innerText = totalPanels + ' modules';
+            document.getElementById('total_inverters_display').innerText = Math.ceil(totalPanels / (n_max * mpptCount * inputsPerMppt)) + ' unité(s)';
+            
+            const isSafe = mpptImpp <= inv_i_max && mpptIsc <= inv_isc_max;
+            document.getElementById('current_check_display').innerText = isSafe ? '? Courants OK' : '? Surintensité';
+            document.getElementById('current_check_display').className = isSafe ? 'text-emerald-600 font-bold text-sm' : 'text-red-600 font-bold text-sm';
+        };
+
+        window.drawLayout = function() {
+            const cols = parseInt(document.getElementById('grid_cols').value) || 1;
+            const rows = parseInt(document.getElementById('grid_rows').value) || 1;
+            const modW = parseInt(document.getElementById('mod_w').value);
+            const modH = parseInt(document.getElementById('mod_h').value);
+            const gapH = parseInt(document.getElementById('gap_h').value);
+            const gapV = parseInt(document.getElementById('gap_v').value);
+            const container = document.getElementById('panel-grid-container');
+            container.innerHTML = '';
+            
+            const scale = 0.015;
+            container.style.gridTemplateColumns = `repeat(${cols}, ${modW * scale}px)`;
+            container.style.columnGap = `${gapH * scale}px`;
+            container.style.rowGap = `${gapV * scale}px`;
+
+            for (let i = 0; i < (cols * rows); i++) {
+                const sIdx = Math.floor(i / config.nMax);
+                const pIdx = (i % config.nMax) + 1;
+                const pInS = Math.min(config.nMax, (cols * rows) - (sIdx * config.nMax));
+                const color = colors[sIdx % colors.length];
+                const panel = document.createElement('div');
+                panel.className = 'pv-panel';
+                panel.style.width = `${modW * scale}px`;
+                panel.style.height = `${modH * scale}px`;
+                panel.style.backgroundColor = color;
+                if (pIdx === 1 || pIdx === pInS) panel.innerHTML = `<span style="font-size:7px; background:white; color:${color}; padding:0 2px">${pIdx}</span>`;
+                container.appendChild(panel);
+            }
+            document.getElementById('dim-results').classList.remove('hidden');
+            document.getElementById('dim-results').innerHTML = `Champ : <b>${((cols*modW+(cols-1)*gapH)/1000).toFixed(2)}m x ${((rows*modH+(rows-1)*gapV)/1000).toFixed(2)}m</b>`;
+        };
+
+        window.switchTab = function(tab) {
+            document.querySelectorAll('[id^="content-"]').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`content-${tab}`).classList.remove('hidden');
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('tab-active'));
+            document.getElementById(`tab-${tab}`).classList.add('tab-active');
+            if (tab === 'summary') generateSummary();
+        };
+
+        async function callGemini(q, isJson = false) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+            const payload = {
+                contents: [{ parts: [{ text: q }] }],
+                systemInstruction: { parts: [{ text: "Expert photovoltaïque. Réponse précise et technique en français." }] }
+            };
+            if (isJson) payload.generationConfig = { responseMimeType: "application/json" };
+            
+            let retries = 0;
+            const delays = [1000, 2000, 4000];
+            while (retries < 3) {
+                try {
+                    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                    const d = await r.json();
+                    const t = d.candidates?.[0]?.content?.parts?.[0]?.text;
+                    return isJson ? JSON.parse(t) : t;
+                } catch (e) {
+                    retries++;
+                    await new Promise(res => setTimeout(res, delays[retries-1]));
+                }
+            }
+        }
+
+        window.analyzeWithAI = async function() {
+            const btn = document.getElementById('ai-btn');
+            const resBox = document.getElementById('ai-response-container');
+            const resTxt = document.getElementById('ai-response-text');
+            btn.innerText = "?..."; btn.disabled = true;
+            
+            const prompt = `Analyse : Pnx ${config.p_mpp}W, Voc ${config.vocCold.toFixed(1)}V, Impp ${config.iMpp}A. Onduleur Vmax ${config.invVMax}V, Imax ${config.invIMax}A. Installation de ${config.totalPanels} modules. Fais 3 points brefs sur la conformité et l'optimisation.`;
+            try {
+                const res = await callGemini(prompt);
+                resBox.classList.remove('hidden');
+                resTxt.innerText = res;
+            } catch (e) { resTxt.innerText = "Erreur IA"; }
+            finally { btn.innerText = "Analyser ?"; btn.disabled = false; }
+        };
+
+        window.optimizeLayoutWithAI = async function() {
+            const prompt = `Propose dimensions lignes/colonnes pour ${config.totalPanels} modules (max ${config.nMax} par string). Format JSON: {"lignes":X, "colonnes":Y}`;
+            try {
+                const res = await callGemini(prompt, true);
+                if (res.lignes) {
+                    document.getElementById('grid_rows').value = res.lignes;
+                    document.getElementById('grid_cols').value = res.colonnes;
+                    drawLayout(); saveUserData();
+                }
+            } catch(e) {}
+        };
+
+        function generateSummary() {
+            const tbody = document.getElementById('summary-table-body');
+            tbody.innerHTML = '';
+            let current = 0; let sCount = 0;
+            while (current < config.totalPanels) {
+                sCount++;
+                const pInS = Math.min(config.nMax, config.totalPanels - current);
+                const invId = Math.ceil(sCount / (config.mpptCount * config.inputsPerMppt));
+                const uoc = (pInS * config.vocCold).toFixed(1);
+                const row = document.createElement('tr');
+                row.className = "border-b text-[12px] bg-white";
+                row.innerHTML = `<td class="py-2 px-4 border-l-4" style="border-left-color:${colors[(sCount-1)%colors.length]}">String ${sCount} (Inv ${invId})</td><td>${pInS} pnx</td><td>${uoc} V</td><td>${config.iMpp}A</td><td>${config.iSc}A</td><td class="text-right">${uoc > config.invVMax ? '?? Tension' : '?'}</td>`;
+                tbody.appendChild(row);
+                current += pInS;
+            }
+            document.getElementById('total-summary-text').innerText = `Total : ${config.totalPanels} modules | ${(config.totalPanels * config.p_mpp / 1000).toFixed(2)} kWc`;
+        }
+
+        // Event Listeners
+        document.querySelectorAll('.save-on-change').forEach(input => {
+            input.addEventListener('change', () => { calculate(); drawLayout(); saveUserData(); });
+        });
+
+        // Initialize UI
+        calculate();
+        drawLayout();
+    </script>
+</body>
+</html>

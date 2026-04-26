@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Configurateur PV Expert - V1 Cloud</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --primary: #0f172a;
+            --accent: #f59e0b;
+        }
+        body {
+            background-color: #f8fafc;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        .card {
+            background: white;
+            border-radius: 1rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+        .input-field {
+            width: 100%;
+            padding: 0.4rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 0.375rem;
+            font-size: 0.85rem;
+            transition: background-color 0.5s ease;
+        }
+        .tab-btn {
+            padding: 0.75rem 1rem;
+            font-weight: 600;
+            color: #64748b;
+            border-bottom: 2px solid transparent;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+        .tab-active {
+            border-bottom: 3px solid var(--accent);
+            color: var(--accent);
+            background: #fffbeb;
+        }
+        .roof-canvas {
+            background: #e2e8f0;
+            border-radius: 8px;
+            position: relative;
+            overflow: auto;
+            min-height: 600px;
+            display: flex;
+            align-items: flex-start;
+            justify-content: center;
+            padding: 60px;
+        }
+        .pv-panel {
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 2px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            font-family: monospace;
+            box-shadow: inset 0 0 4px rgba(0,0,0,0.2);
+        }
+        .gemini-gradient {
+            background: linear-gradient(135deg, #4f46e5 0%, #06b6d4 100%);
+        }
+        @media print {
+            .no-print { display: none; }
+            .card { box-shadow: none; border: 1px solid #ddd; }
+            body { background: white; padding: 0; }
+        }
+        .status-badge {
+            font-size: 10px;
+            padding: 2px 8px;
+            border-radius: 99px;
+            font-weight: bold;
+        }
+        .inverter-block {
+            border: 1px solid #e2e8f0;
+            border-radius: 0.75rem;
+            margin-bottom: 1.5rem;
+            overflow: hidden;
+        }
+        .upload-zone {
+            border: 2px dashed #cbd5e1;
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+        .upload-zone.drag-over {
+            border-color: #6366f1;
+            background: #f5f3ff;
+            transform: scale(1.02);
+        }
+        .loading-spinner {
+            border: 2px solid #f3f3f3;
+            border-top: 2px solid #6366f1;
+            border-radius: 50%;
+            width: 16px;
+            height: 16px;
+            animation: spin 1s linear infinite;
+            display: inline-block;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .highlight-update {
+            background-color: #e0e7ff !important;
+        }
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+        .modal-content {
+            background: white;
+            padding: 2rem;
+            border-radius: 1rem;
+            max-width: 500px;
+            width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+        .ai-recommendation-box {
+            background: #f0f9ff;
+            border-left: 4px solid #0ea5e9;
+            padding: 1rem;
+            margin-top: 1rem;
+            font-size: 0.85rem;
+            border-radius: 0 0.5rem 0.5rem 0;
+        }
+        .viewer-container {
+            width: 100%;
+            height: calc(100vh - 250px);
+            border: 1px solid #e2e8f0;
+            border-radius: 0.5rem;
+            overflow: hidden;
+            background: #f1f5f9;
+            position: relative;
+        }
+        iframe.pdf-viewer {
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+        .error-overlay {
+            background: #fef2f2;
+            border: 1px solid #fee2e2;
+            color: #991b1b;
+            padding: 1rem;
+            border-radius: 0.5rem;
+            margin-top: 1rem;
+            font-size: 0.8rem;
+        }
+    </style>
+</head>
+<body class="p-2 md:p-6 text-slate-800">
+    <div id="model-modal" class="modal-overlay hidden">
+        <div class="modal-content shadow-2xl">
+            <h3 class="text-xl font-bold mb-4">Choisir le modèle détecté</h3>
+            <p class="text-sm text-slate-500 mb-4">Sélectionnez le modèle pour appliquer les caractéristiques techniques et les conseils de pose.</p>
+            <div id="model-list" class="space-y-2"></div>
+            <button onclick="closeModal()" class="mt-6 w-full text-sm font-bold text-slate-400 hover:text-slate-600">Annuler</button>
+        </div>
+    </div>
+
+    <div class="max-w-7xl mx-auto">
+        <div class="flex justify-between items-center mb-4 no-print">
+            <h1 class="font-black text-xl text-slate-900 tracking-tight">SOLAR CONFIG <span class="text-indigo-600">V1</span></h1>
+            <div id="cloud-status" class="flex items-center gap-2">
+                <span class="text-[10px] text-slate-400 uppercase font-bold">Cloud Sync</span>
+                <span id="sync-indicator" class="status-badge bg-slate-200 text-slate-500">Initialisation...</span>
+            </div>
+        </div>
+
+        <div class="flex flex-nowrap overflow-x-auto border-b border-slate-200 mb-6 bg-white rounded-t-lg no-print">
+            <button onclick="switchTab('calc')" id="tab-calc" class="tab-btn tab-active">1. Électrique</button>
+            <button onclick="switchTab('layout')" id="tab-layout" class="tab-btn">2. Calepinage</button>
+            <button onclick="switchTab('view-module')" id="tab-view-module" class="tab-btn opacity-50 cursor-not-allowed" disabled>?? Doc Module</button>
+            <button onclick="switchTab('view-inverter')" id="tab-view-inverter" class="tab-btn opacity-50 cursor-not-allowed" disabled>? Doc Onduleur</button>
+            <button onclick="switchTab('summary')" id="tab-summary" class="tab-btn">3. Rapport</button>
+        </div>
+
+        <!-- TAB: CALCULS -->
+        <div id="content-calc">
+            <!-- Zone de message d'erreur IA -->
+            <div id="ai-error-zone" class="hidden mb-4"></div>
+
+            <div class="card p-4 mb-6 border-l-4 border-emerald-500 bg-emerald-50/30 flex flex-wrap gap-6 items-end">
+                <div class="flex-1 min-w-[200px]">
+                    <h2 class="text-sm font-black text-emerald-800 uppercase mb-3 flex items-center gap-2">?? Données du Site & Normes</h2>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase">Température Mini [°C]</label>
+                            <input type="number" id="site_temp_min" class="input-field save-on-change" value="-10">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase">Limite Tension Normative [V]</label>
+                            <input type="number" id="site_v_limit" class="input-field save-on-change" value="1000">
+                        </div>
+                    </div>
+                </div>
+                <div class="flex flex-wrap gap-4">
+                    <div class="bg-white p-3 rounded-lg border border-emerald-100 shadow-sm">
+                        <p class="text-[9px] font-bold text-slate-400 uppercase mb-1">Puissance Installation</p>
+                        <p id="total_power_display" class="text-xl font-black text-slate-900">-- kWc</p>
+                    </div>
+                    <div class="bg-white p-3 rounded-lg border border-emerald-100 shadow-sm">
+                        <p class="text-[9px] font-bold text-slate-400 uppercase mb-1">Nombre de Modules</p>
+                        <p id="total_panels_display" class="text-xl font-black text-slate-900">-- modules</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- MODULE -->
+                <div class="card p-6 border-l-4 border-amber-500">
+                    <div class="flex justify-between items-start mb-4">
+                        <h2 class="text-lg font-bold flex items-center gap-2">?? Module Photovoltaïque</h2>
+                        <div class="upload-zone p-2 rounded text-[10px] text-center" id="drop-zone-module">
+                            <span id="label-upload-module">?? Scanner Datasheet Module</span>
+                            <input type="file" id="file-module" class="hidden" accept="application/pdf,image/*">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div><label class="block text-[10px] font-bold text-slate-500 uppercase">Puissance [Wc]</label><input type="number" id="p_mpp" class="input-field save-on-change" value="410"></div>
+                        <div><label class="block text-[10px] font-bold text-slate-500 uppercase">Voc [V]</label><input type="number" id="v_oc" class="input-field save-on-change" value="37.4"></div>
+                        <div><label class="block text-[10px] font-bold text-slate-500 uppercase">Vmpp [V]</label><input type="number" id="v_mpp" class="input-field save-on-change" value="31.4"></div>
+                        <div><label class="block text-[10px] font-bold text-slate-500 uppercase">Impp [A]</label><input type="number" id="i_mpp" class="input-field save-on-change" step="0.1" value="13.1"></div>
+                        <div><label class="block text-[10px] font-bold text-slate-500 uppercase">Isc [A]</label><input type="number" id="i_sc" class="input-field save-on-change" step="0.1" value="13.8"></div>
+                        <div><label class="block text-[10px] font-bold text-slate-500 uppercase">TK Voc [%/°C]</label><input type="number" id="tk_voc" class="input-field save-on-change" step="0.01" value="-0.26"></div>
+                    </div>
+                </div>
+
+                <!-- ONDULEUR -->
+                <div class="card p-6 border-l-4 border-blue-500">
+                    <div class="flex justify-between items-start mb-4">
+                        <h2 class="text-lg font-bold flex items-center gap-2">? Onduleur</h2>
+                        <div class="upload-zone p-2 rounded text-[10px] text-center" id="drop-zone-inverter">
+                            <span id="label-upload-inverter">?? Scanner Datasheet Onduleur</span>
+                            <input type="file" id="file-inverter" class="hidden" accept="application/pdf,image/*">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div><label class="block text-[10px] font-bold text-slate-500 uppercase">Nombre de MPPT</label><input type="number" id="inv_mppt_count" class="input-field save-on-change" value="10" min="1"></div>
+                        <div><label class="block text-[10px] font-bold text-slate-500 uppercase">Entrées par MPPT</label><input type="number" id="inv_inputs_per_mppt" class="input-field save-on-change" value="2" min="1"></div>
+                        <div><label class="block text-[10px] font-bold text-slate-500 uppercase">Imax / MPPT [A]</label><input type="number" id="inv_i_max" class="input-field save-on-change" value="30"></div>
+                        <div><label class="block text-[10px] font-bold text-slate-500 uppercase">Isc Max / MPPT [A]</label><input type="number" id="inv_isc_max" class="input-field save-on-change" value="45"></div>
+                        <div class="col-span-2"><label class="block text-[10px] font-bold text-slate-500 uppercase">Vdc Max Onduleur [V]</label><input type="number" id="inv_v_max" class="input-field save-on-change" value="1100"></div>
+                    </div>
+                    <div id="ai-inverter-tips" class="ai-recommendation-box hidden">
+                        <p class="font-bold text-sky-900 mb-1 flex items-center gap-1">?? Conseils Fabricant :</p>
+                        <div id="ai-tips-content" class="text-[11px] text-sky-800 leading-relaxed italic"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-6 flex flex-col md:flex-row gap-4">
+                <div class="flex-1 card p-6 bg-slate-900 text-white">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 text-center">
+                        <div><p class="text-slate-400 text-[10px] uppercase font-bold tracking-widest">Design Courant MPPT</p><p id="res_current_mpp" class="text-3xl font-bold">--</p></div>
+                        <div><p class="text-amber-500 text-[10px] uppercase font-bold tracking-widest">Max Pnx / String</p><p id="res_max_panels" class="text-4xl font-bold text-amber-500">--</p><p id="label_limiting_v" class="text-[9px] text-slate-500 mt-1 uppercase font-medium">--</p></div>
+                        <div><p class="text-slate-400 text-[10px] uppercase font-bold tracking-widest">Courant Court-Circuit</p><p id="res_current_isc" class="text-3xl font-bold">--</p></div>
+                    </div>
+                </div>
+                <div class="md:w-1/3 card p-6 gemini-gradient text-white flex flex-col justify-center items-center text-center">
+                    <h3 class="font-bold text-lg mb-2">? Expert IA</h3>
+                    <button onclick="analyzeWithAI()" id="ai-btn" class="bg-white text-indigo-600 px-4 py-2 rounded-lg font-bold text-sm shadow-lg hover:scale-105 transition-transform">Analyse Complète</button>
+                </div>
+            </div>
+            <div id="ai-response-container" class="hidden mt-4 card p-6 border-2 border-indigo-200 bg-indigo-50">
+                <div id="ai-response-text" class="text-sm text-indigo-800 whitespace-pre-wrap leading-relaxed"></div>
+            </div>
+        </div>
+
+        <!-- TAB: CALEPINAGE -->
+        <div id="content-layout" class="hidden">
+            <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+                <div class="card p-4 space-y-4 h-fit no-print">
+                    <h3 class="font-bold border-b pb-2 text-sm uppercase text-slate-500 tracking-tight">?? Géométrie</h3>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div><label class="text-[9px] uppercase font-bold text-slate-400">Colonnes</label><input type="number" id="grid_cols" class="input-field save-on-change" value="33"></div>
+                        <div><label class="text-[9px] uppercase font-bold text-slate-400">Lignes</label><input type="number" id="grid_rows" class="input-field save-on-change" value="10"></div>
+                        <div><label class="text-[9px] uppercase font-bold text-slate-400">Pnx W (mm)</label><input type="number" id="mod_w" class="input-field save-on-change" value="1134"></div>
+                        <div><label class="text-[9px] uppercase font-bold text-slate-400">Pnx H (mm)</label><input type="number" id="mod_h" class="input-field save-on-change" value="1722"></div>
+                    </div>
+                </div>
+                <div class="lg:col-span-3 card p-6">
+                    <div class="roof-canvas" id="roof-container"><div id="panel-grid-container" style="display: grid; width: fit-content; height: fit-content;"></div></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB: VISUALISEUR MODULE -->
+        <div id="content-view-module" class="hidden">
+            <div class="card p-6">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-lg font-bold">Aperçu du Fichier Module</h2>
+                    <button onclick="openFileExternal('module')" class="text-xs font-bold text-indigo-600 hover:underline">Ouvrir en plein écran ?</button>
+                </div>
+                <div id="viewer-module" class="viewer-container flex items-center justify-center text-slate-400">
+                    <p>Aucun fichier chargé</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB: VISUALISEUR ONDULEUR -->
+        <div id="content-view-inverter" class="hidden">
+            <div class="card p-6">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-lg font-bold">Aperçu du Fichier Onduleur</h2>
+                    <button onclick="openFileExternal('inverter')" class="text-xs font-bold text-indigo-600 hover:underline">Ouvrir en plein écran ?</button>
+                </div>
+                <div id="viewer-inverter" class="viewer-container flex items-center justify-center text-slate-400">
+                    <p>Aucun fichier chargé</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB: RAPPORT -->
+        <div id="content-summary" class="hidden">
+            <div id="summary-inverters-container" class="space-y-6"></div>
+            <div class="card p-6 bg-slate-900 text-white mt-6 flex flex-col md:flex-row justify-between items-center font-bold text-lg gap-4">
+                <div id="total-summary-text"></div>
+                <button onclick="window.print()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2 rounded-lg text-sm no-print transition">??? Imprimer Rapport</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const apiKey = ""; 
+        const colors = ['#0f172a', '#1e40af', '#166534', '#991b1b', '#6b21a8', '#155e75', '#86198f', '#374151', '#c2410c', '#1e3a8a'];
+        let config = { nMax: 1 };
+        let currentUser = null;
+        let filesData = { module: null, inverter: null };
+
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+        const initAuth = async () => {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else { await signInAnonymously(auth); }
+            } catch (error) { console.error(error); }
+        };
+
+        onAuthStateChanged(auth, (user) => {
+            if (user) { currentUser = user; loadUserData(); updateSyncIndicator('active', 'Connecté'); }
+        });
+        initAuth();
+
+        async function saveUserData() {
+            if (!currentUser) return;
+            updateSyncIndicator('pending', 'Enregistrement...');
+            const dataToSave = {};
+            document.querySelectorAll('.save-on-change').forEach(input => { dataToSave[input.id] = input.value; });
+            const aiTipsEl = document.getElementById('ai-tips-content');
+            if(aiTipsEl) dataToSave.aiTips = aiTipsEl.innerText;
+            try {
+                await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'settings', 'current'), { ...dataToSave, lastUpdate: new Date() }, { merge: true });
+                updateSyncIndicator('success', 'Enregistré');
+            } catch (err) { updateSyncIndicator('error', 'Erreur Sync'); }
+        }
+
+        async function loadUserData() {
+            if (!currentUser) return;
+            try {
+                const userDoc = await getDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'settings', 'current'));
+                if (userDoc.exists()) {
+                    const data = userDoc.data();
+                    Object.keys(data).forEach(key => {
+                        const input = document.getElementById(key);
+                        if (input) input.value = data[key];
+                    });
+                    if (data.aiTips) {
+                        const tipsContent = document.getElementById('ai-tips-content');
+                        if(tipsContent) {
+                            tipsContent.innerText = data.aiTips;
+                            document.getElementById('ai-inverter-tips').classList.remove('hidden');
+                        }
+                    }
+                    calculate(); drawLayout();
+                }
+            } catch (err) {}
+        }
+
+        function updateSyncIndicator(state, text) {
+            const el = document.getElementById('sync-indicator');
+            if (!el) return;
+            el.innerText = text;
+            el.className = 'status-badge ' + (state === 'pending' ? 'bg-amber-100 text-amber-600' : state === 'success' ? 'bg-emerald-100 text-emerald-600' : state === 'error' ? 'bg-red-100 text-red-600' : 'bg-slate-100 text-slate-500');
+        }
+
+        window.calculate = function() {
+            const getVal = id => parseFloat(document.getElementById(id)?.value) || 0;
+            const p_mpp = getVal('p_mpp'), voc = getVal('v_oc'), tk = getVal('tk_voc');
+            const site_temp_min = getVal('site_temp_min'), site_v_limit = getVal('site_v_limit');
+            const inv_v_max = getVal('inv_v_max'), i_mpp = getVal('i_mpp'), i_sc = getVal('i_sc');
+            const inv_i_max = getVal('inv_i_max'), inv_isc_max = getVal('inv_isc_max');
+            const mpptCount = parseInt(getVal('inv_mppt_count')) || 1, inputsPerMppt = parseInt(getVal('inv_inputs_per_mppt')) || 1;
+            const cols = parseInt(document.getElementById('grid_cols')?.value || 1), rows = parseInt(document.getElementById('grid_rows')?.value || 1);
+            const totalPanels = cols * rows;
+
+            const voc_cold = voc * (1 + (tk/100) * (site_temp_min - 25));
+            const effective_v_limit = Math.min(site_v_limit, inv_v_max);
+            const n_max = voc_cold > 0 ? Math.floor(effective_v_limit / voc_cold) : 0;
+
+            config = { nMax: n_max, vocCold: voc_cold, p_mpp, iMpp: i_mpp, iSc: i_sc, invIMax: inv_i_max, invIscMax: inv_isc_max, invVMax: inv_v_max, siteVLimit: site_v_limit, effectiveVLimit: effective_v_limit, mpptCount, inputsPerMppt, totalPanels };
+
+            const resMaxEl = document.getElementById('res_max_panels');
+            if (resMaxEl) resMaxEl.innerText = n_max;
+            
+            const labelV = document.getElementById('label_limiting_v');
+            if (labelV) {
+                if (site_v_limit < inv_v_max) { labelV.innerText = `Limite Site (${site_v_limit}V)`; labelV.className = "text-[9px] text-amber-600 mt-1 uppercase font-bold"; }
+                else { labelV.innerText = `Limite Onduleur (${inv_v_max}V)`; labelV.className = "text-[9px] text-slate-500 mt-1 uppercase font-medium"; }
+            }
+
+            document.getElementById('res_current_mpp').innerText = (i_mpp * inputsPerMppt).toFixed(1) + ' A';
+            document.getElementById('res_current_isc').innerText = (i_sc * inputsPerMppt).toFixed(1) + ' A';
+            document.getElementById('total_power_display').innerText = ((totalPanels * p_mpp) / 1000).toFixed(2) + ' kWc';
+            document.getElementById('total_panels_display').innerText = totalPanels + ' modules';
+        };
+
+        window.drawLayout = function() {
+            const cols = parseInt(document.getElementById('grid_cols')?.value || 1), rows = parseInt(document.getElementById('grid_rows')?.value || 1);
+            const modW = parseInt(document.getElementById('mod_w')?.value || 1000), modH = parseInt(document.getElementById('mod_h')?.value || 1700);
+            const container = document.getElementById('panel-grid-container');
+            if (!container) return;
+            container.innerHTML = '';
+            const scale = 0.015;
+            container.style.gridTemplateColumns = `repeat(${cols}, ${modW * scale}px)`;
+            container.style.columnGap = '0.3px'; container.style.rowGap = '0.3px';
+
+            for (let i = 0; i < (cols * rows); i++) {
+                const nMax = config.nMax || 1;
+                const sIdx = Math.floor(i / nMax), pIdx = (i % nMax) + 1;
+                const panel = document.createElement('div');
+                panel.className = 'pv-panel';
+                panel.style.width = `${modW * scale}px`; panel.style.height = `${modH * scale}px`;
+                panel.style.backgroundColor = colors[sIdx % colors.length];
+                if (pIdx === 1) panel.innerHTML = `<span style="font-size:7px; background:white; color:black; padding:0 2px">${pIdx}</span>`;
+                container.appendChild(panel);
+            }
+        };
+
+        window.switchTab = (tab) => {
+            document.querySelectorAll('[id^="content-"]').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`content-${tab}`).classList.remove('hidden');
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('tab-active'));
+            document.getElementById(`tab-${tab}`).classList.add('tab-active');
+            if (tab === 'summary') generateSummary();
+        };
+
+        function generateSummary() {
+            const container = document.getElementById('summary-inverters-container');
+            container.innerHTML = '';
+            const nMax = config.nMax || 1, stringsPerInverter = config.mpptCount * config.inputsPerMppt;
+            const totalInverters = Math.ceil(config.totalPanels / (nMax * stringsPerInverter)) || 1;
+            let panelCount = 0, stringGlobalCount = 0;
+
+            for (let i = 1; i <= totalInverters; i++) {
+                const invBlock = document.createElement('div');
+                invBlock.className = 'inverter-block card';
+                invBlock.innerHTML = `<div class="inverter-header font-black uppercase">Onduleur #${i}</div>
+                    <table class="w-full text-left border-collapse text-[12px]">
+                        <thead><tr class="text-[10px] font-bold uppercase text-slate-400 border-b"><th class="p-3">String</th><th class="p-3">Pnx</th><th class="p-3">Uoc Max</th><th class="p-3">Statut</th></tr></thead>
+                        <tbody id="inv-body-${i}"></tbody>
+                    </table>`;
+                container.appendChild(invBlock);
+                const tbody = document.getElementById(`inv-body-${i}`);
+                for (let s = 1; s <= stringsPerInverter; s++) {
+                    if (panelCount >= config.totalPanels) break;
+                    stringGlobalCount++;
+                    const pInS = Math.min(nMax, config.totalPanels - panelCount);
+                    const uoc = (pInS * config.vocCold).toFixed(1);
+                    const isOver = uoc > config.effectiveVLimit;
+                    tbody.innerHTML += `<tr class="border-b"><td class="p-3 border-l-4 font-bold" style="border-left-color:${colors[(stringGlobalCount-1)%colors.length]}">#${stringGlobalCount}</td><td class="p-3">${pInS} pnx</td><td class="p-3 ${isOver ? 'text-red-600' : ''}">${uoc} V</td><td class="p-3"><span class="status-badge ${isOver ? 'bg-red-100 text-red-600' : 'bg-emerald-100 text-emerald-600'}">${isOver ? '??' : 'OK'}</span></td></tr>`;
+                    panelCount += pInS;
+                }
+            }
+        }
+
+        window.closeModal = () => document.getElementById('model-modal').classList.add('hidden');
+
+        window.openFileExternal = (type) => {
+            if (!filesData[type]) return;
+            const win = window.open();
+            if (win) {
+                win.document.write(`<html><body style="margin:0;display:flex;align-items:center;justify-content:center;background:#333;">
+                    ${filesData[type].startsWith('data:application/pdf') 
+                        ? `<iframe src="${filesData[type]}" frameborder="0" style="width:100%;height:100%;"></iframe>`
+                        : `<img src="${filesData[type]}" style="max-width:100%;max-height:100%;">`}
+                </body></html>`);
+            }
+        };
+
+        function showAIError(message, type) {
+            const zone = document.getElementById('ai-error-zone');
+            zone.innerHTML = `
+                <div class="error-overlay flex flex-col gap-2">
+                    <div class="flex items-center gap-2 font-bold uppercase text-[10px]">
+                        <span class="bg-red-600 text-white px-2 py-0.5 rounded">Document Rejeté</span>
+                        <span>Analyse de votre ${type === 'module' ? 'Module' : 'Onduleur'}</span>
+                    </div>
+                    <p>${message}</p>
+                    <div class="mt-2 text-[9px] opacity-70">
+                        <strong>Ce qu'attend l'application :</strong> Une fiche technique PDF ou image listant les valeurs MPPT, Voc, Isc, Coefficients de température, etc.
+                    </div>
+                </div>
+            `;
+            zone.classList.remove('hidden');
+            setTimeout(() => { zone.classList.add('hidden'); }, 10000);
+        }
+
+        async function processDatasheet(file, type) {
+            const label = document.getElementById(`label-upload-${type}`);
+            const originalText = label.innerText;
+            label.innerHTML = `<span class="loading-spinner"></span> Analyse...`;
+            document.getElementById('ai-error-zone').classList.add('hidden');
+
+            try {
+                const base64 = await toBase64(file);
+                
+                const prompt = type === 'module' 
+                    ? `TU ES UN EXPERT PV. Analyse le document joint.
+                       QUESTION : S'agit-il d'une fiche technique (Datasheet) de MODULE PV contenant au moins la Puissance (Pmax) et la Tension (Voc) ? 
+                       INSTRUCTIONS : Réponds UNIQUEMENT par un objet JSON valide. Ne mets pas de texte avant ou après. Pas de balises markdown.
+                       FORMAT SI NON VALIDE : {"isValid": false, "reason": "Explique pourquoi (ex: c'est une facture)"}
+                       FORMAT SI VALIDE : {"isValid": true, "models": [{"name": "Nom", "data": {"p_mpp": 410, "v_oc": 37.4, "v_mpp": 31.4, "i_mpp": 13.1, "i_sc": 13.8, "tk_voc": -0.26, "mod_w": 1134, "mod_h": 1722}}]}`
+                    : `TU ES UN EXPERT PV. Analyse le document joint.
+                       QUESTION : S'agit-il d'une fiche technique (Datasheet) d'ONDULEUR PV contenant les tensions max et courants MPPT ? 
+                       INSTRUCTIONS : Réponds UNIQUEMENT par un objet JSON valide. Ne mets pas de texte avant ou après. Pas de balises markdown.
+                       FORMAT SI NON VALIDE : {"isValid": false, "reason": "Explique pourquoi"}
+                       FORMAT SI VALIDE : {"isValid": true, "models": [{"name": "Nom", "data": {"inv_mppt_count": 10, "inv_inputs_per_mppt": 2, "inv_i_max": 30, "inv_isc_max": 45, "inv_v_max": 1100}, "aiTips": "Conseils techniques..."}]}`;
+
+                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: prompt }, { inlineData: { mimeType: file.type, data: base64.split(',')[1] } }] }],
+                        generationConfig: { 
+                            responseMimeType: "application/json",
+                            temperature: 0.1
+                        }
+                    })
+                });
+                
+                if (!response.ok) throw new Error("API call failed");
+
+                const result = await response.json();
+                let rawText = result.candidates?.[0]?.content?.parts?.[0]?.text;
+                
+                if (!rawText) throw new Error("No text content returned");
+
+                // Nettoyage robuste du JSON (au cas où l'IA ajoute des balises ```json ou du texte)
+                let cleanedText = rawText.replace(/```json/g, '').replace(/```/g, '').trim();
+                
+                let parsed;
+                try {
+                    parsed = JSON.parse(cleanedText);
+                } catch (e) {
+                    console.error("Raw response:", rawText);
+                    console.error("Erreur parsing JSON IA:", e);
+                    label.innerText = "?? Erreur format";
+                    return;
+                }
+                
+                if (parsed.isValid === false) {
+                    showAIError(parsed.reason || "Le document ne semble pas être une fiche technique valide.", type);
+                    label.innerText = "? Rejeté";
+                    return;
+                }
+
+                if (!parsed.models || parsed.models.length === 0) {
+                    label.innerText = "? Données manquantes";
+                    return;
+                }
+
+                filesData[type] = base64;
+                const tab = document.getElementById(`tab-view-${type}`);
+                tab.disabled = false;
+                tab.classList.remove('opacity-50', 'cursor-not-allowed');
+                
+                const viewer = document.getElementById(`viewer-${type}`);
+                if (file.type === 'application/pdf') {
+                    viewer.innerHTML = `<iframe class="pdf-viewer" src="${base64}"></iframe>`;
+                } else {
+                    viewer.innerHTML = `<img src="${base64}" class="max-w-full max-h-full object-contain shadow-lg">`;
+                }
+                
+                if (parsed.models.length === 1) {
+                    applyModelData(parsed.models[0].data, parsed.models[0].aiTips);
+                    label.innerText = "? Scan OK";
+                } else {
+                    showModelSelection(parsed.models, originalText, label, type);
+                }
+            } catch (error) { 
+                console.error("Erreur générale processDatasheet:", error);
+                label.innerText = "? Erreur"; 
+            }
+            finally { 
+                setTimeout(() => { 
+                    const currentText = label.innerText;
+                    if (currentText.includes('Scan') || currentText.includes('Erreur') || currentText.includes('Rejeté')) {
+                        label.innerText = originalText; 
+                    }
+                }, 3000); 
+            }
+        }
+
+        function showModelSelection(models, originalText, labelEl, type) {
+            const list = document.getElementById('model-list');
+            list.innerHTML = '';
+            const validModels = models.filter(m => m && m.name && m.data);
+            if (validModels.length === 0) { labelEl.innerText = "? Modèle illisible"; return; }
+
+            validModels.forEach(m => {
+                const btn = document.createElement('button');
+                btn.className = "w-full text-left p-3 border rounded-lg hover:bg-indigo-50 font-medium text-sm flex justify-between";
+                const info = m.data.p_mpp ? m.data.p_mpp + 'W' : (m.data.inv_v_max ? m.data.inv_v_max + 'V' : '');
+                btn.innerHTML = `<span>${m.name}</span><span class="text-slate-400">${info}</span>`;
+                btn.onclick = () => { applyModelData(m.data, m.aiTips); closeModal(); labelEl.innerText = "? Sélectionné"; };
+                list.appendChild(btn);
+            });
+            document.getElementById('model-modal').classList.remove('hidden');
+        }
+
+        function applyModelData(data, aiTips) {
+            if (!data) return;
+            Object.keys(data).forEach(key => {
+                const input = document.getElementById(key);
+                if (input) { input.value = data[key]; input.classList.add('highlight-update'); setTimeout(() => input.classList.remove('highlight-update'), 1500); }
+            });
+            if (aiTips) {
+                const tipsBox = document.getElementById('ai-inverter-tips');
+                const tipsContent = document.getElementById('ai-tips-content');
+                if(tipsBox && tipsContent) {
+                    tipsContent.innerText = aiTips;
+                    tipsBox.classList.remove('hidden');
+                }
+            }
+            calculate(); drawLayout(); saveUserData();
+        }
+
+        const toBase64 = file => new Promise((resolve, reject) => {
+            const reader = new FileReader(); reader.readAsDataURL(file);
+            reader.onload = () => resolve(reader.result); reader.onerror = e => reject(e);
+        });
+
+        // GESTION DU DRAG & DROP
+        ['module', 'inverter'].forEach(type => {
+            const zone = document.getElementById(`drop-zone-${type}`), input = document.getElementById(`file-${type}`);
+            if(zone && input) {
+                zone.onclick = () => input.click();
+                input.onchange = e => { if(e.target.files[0]) processDatasheet(e.target.files[0], type); };
+                zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('drag-over'); });
+                zone.addEventListener('dragleave', () => { zone.classList.remove('drag-over'); });
+                zone.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    zone.classList.remove('drag-over');
+                    if (e.dataTransfer.files.length > 0) processDatasheet(e.dataTransfer.files[0], type);
+                });
+            }
+        });
+
+        window.analyzeWithAI = async () => {
+            const btn = document.getElementById('ai-btn'), resTxt = document.getElementById('ai-response-text');
+            btn.innerText = "?..."; btn.disabled = true;
+            try {
+                const tips = document.getElementById('ai-tips-content')?.innerText || "";
+                const prompt = `Analyse config PV: ${config.totalPanels} modules ${config.p_mpp}W. Tension max string ${config.vocCold.toFixed(1)}V x N. Limite ${config.effectiveVLimit}V. Manuel: ${tips}. Audit technique.`;
+                const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                    method: 'POST', body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+                });
+                const d = await r.json();
+                document.getElementById('ai-response-container').classList.remove('hidden');
+                resTxt.innerText = d.candidates?.[0]?.content?.parts?.[0]?.text || "Pas de réponse";
+            } catch (e) { resTxt.innerText = "Erreur IA."; }
+            finally { btn.innerText = "Analyse Complète"; btn.disabled = false; }
+        };
+
+        document.querySelectorAll('.save-on-change').forEach(input => {
+            input.addEventListener('change', () => { calculate(); drawLayout(); saveUserData(); });
+        });
+
+        window.addEventListener('load', () => { calculate(); drawLayout(); });
+    </script>
+</body>
+</html>
